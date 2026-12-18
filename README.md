@@ -1,5 +1,7 @@
 # FlashForge
 
+[![Made with pollinations.ai](https://raw.githubusercontent.com/pollinations/pollinations/main/packages/ui/src/brand/badge-made-with.svg)](https://pollinations.ai/?ref=badge)
+
 An interactive AI study deck and flashcard generator powered by [Pollinations.ai](https://pollinations.ai).
 
 ## Features
