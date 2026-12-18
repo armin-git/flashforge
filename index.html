@@ -183,6 +183,79 @@
     .error-text { color: var(--danger); }
     .success-text { color: var(--success); }
 
+    .deck-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .deck-tab {
+      height: 32px;
+      padding: 0 12px;
+      font-size: 0.82rem;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .deck-tab.active {
+      background: rgba(124, 92, 255, 0.2);
+      border-color: var(--accent);
+      color: var(--text);
+    }
+
+    .filter-pills {
+      display: inline-flex;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .filter-pill {
+      height: 32px;
+      padding: 0 12px;
+      font-size: 0.82rem;
+      background: transparent;
+      color: var(--muted);
+      border-radius: 6px;
+      box-shadow: none;
+    }
+
+    .filter-pill.active {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .card-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .archive-btn {
+      height: 26px;
+      padding: 0 10px;
+      font-size: 0.74rem;
+      background: rgba(46, 204, 113, 0.15);
+      border: 1px solid rgba(46, 204, 113, 0.4);
+      color: #6ee7a0;
+      border-radius: 6px;
+    }
+
+    .archive-btn:hover:not(:disabled) {
+      background: rgba(46, 204, 113, 0.28);
+      box-shadow: none;
+      transform: none;
+    }
+
     .deck-header {
       display: flex;
       justify-content: space-between;
@@ -346,8 +419,15 @@
     </section>
 
     <section class="panel" id="deckSection">
+      <div class="deck-tabs" id="deckTabs"></div>
       <div class="deck-header">
-        <h2 id="deckTitle">Your Study Deck</h2>
+        <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+          <h2 id="deckTitle">Your Study Deck</h2>
+          <div class="filter-pills">
+            <button class="filter-pill active" id="filterActiveBtn" type="button">Active (0)</button>
+            <button class="filter-pill" id="filterArchivedBtn" type="button">Archived (0)</button>
+          </div>
+        </div>
         <div class="deck-actions">
           <button class="secondary" id="flipAllBtn" disabled>Flip All</button>
           <button class="secondary" id="exportBtn" disabled>Export JSON</button>
@@ -374,65 +454,132 @@
     const statusText = document.getElementById("statusText");
     const cardCountLabel = document.getElementById("cardCountLabel");
     const deckTitle = document.getElementById("deckTitle");
+    const deckTabs = document.getElementById("deckTabs");
+    const filterActiveBtn = document.getElementById("filterActiveBtn");
+    const filterArchivedBtn = document.getElementById("filterArchivedBtn");
     const cardsContainer = document.getElementById("cardsContainer");
 
-    let currentCards = [];
+    const STORAGE_KEY = "flashforge_decks_v1";
+    let decks = [];
+    let activeDeckId = null;
+    let viewFilter = "active"; // "active" | "archived"
     let allFlipped = false;
-    const STORAGE_KEY = "flashforge_last_deck";
+
+    function saveDecks() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ activeDeckId, decks }));
+      } catch (_) {}
+    }
 
     function loadSavedDeck() {
       try {
         const saved = localStorage.getItem(STORAGE_KEY);
         if (!saved) return;
-        const { topic, cards } = JSON.parse(saved);
-        if (Array.isArray(cards) && cards.length > 0) {
-          if (topic) topicInput.value = topic;
-          renderCards(cards, topic || "");
-          setStatus(`Restored ${cards.length} flashcards from your last session.`);
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed.decks) && parsed.decks.length > 0) {
+          decks = parsed.decks;
+          activeDeckId = parsed.activeDeckId || decks[0].id;
+          renderAll();
+          setStatus(`Restored ${decks.length} study group(s) from your last session.`);
         }
       } catch (_) {}
     }
 
-    function setStatus(msg, type = "") {
-      statusText.textContent = msg;
-      statusText.className = type ? `${type}-text` : "";
+    function getActiveDeck() {
+      return decks.find((d) => d.id === activeDeckId) || null;
     }
 
-    function renderCards(cards, topic) {
-      currentCards = cards;
-      allFlipped = false;
-      deckTitle.textContent = topic ? `Deck: ${topic}` : "Your Study Deck";
-      cardCountLabel.textContent = `${cards.length} cards`;
-      flipAllBtn.disabled = cards.length === 0;
-      exportBtn.disabled = cards.length === 0;
+    function renderDeckTabs() {
+      deckTabs.innerHTML = "";
+      decks.forEach((deck) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `deck-tab${deck.id === activeDeckId ? " active" : ""}`;
+        const activeCount = deck.cards.filter((c) => !c.archived).length;
+        btn.textContent = `${deck.topic} (${activeCount}/${deck.cards.length})`;
+        btn.addEventListener("click", () => {
+          activeDeckId = deck.id;
+          allFlipped = false;
+          saveDecks();
+          renderAll();
+        });
+        deckTabs.appendChild(btn);
+      });
+    }
 
-      if (cards.length === 0) {
+    function renderAll() {
+      renderDeckTabs();
+      const deck = getActiveDeck();
+      if (!deck) {
+        deckTitle.textContent = "Your Study Deck";
+        cardCountLabel.textContent = "";
+        filterActiveBtn.textContent = "Active (0)";
+        filterArchivedBtn.textContent = "Archived (0)";
+        flipAllBtn.disabled = true;
+        exportBtn.disabled = true;
         cardsContainer.className = "empty-state";
         cardsContainer.textContent = "No flashcards yet. Generate a deck to start studying!";
+        return;
+      }
+
+      const activeCards = deck.cards.filter((c) => !c.archived);
+      const archivedCards = deck.cards.filter((c) => c.archived);
+      const visibleCards = viewFilter === "archived" ? archivedCards : activeCards;
+
+      deckTitle.textContent = `Deck: ${deck.topic}`;
+      cardCountLabel.textContent = `${activeCards.length} active · ${archivedCards.length} archived`;
+      filterActiveBtn.textContent = `Active (${activeCards.length})`;
+      filterArchivedBtn.textContent = `Archived (${archivedCards.length})`;
+      filterActiveBtn.classList.toggle("active", viewFilter === "active");
+      filterArchivedBtn.classList.toggle("active", viewFilter === "archived");
+
+      flipAllBtn.disabled = visibleCards.length === 0;
+      exportBtn.disabled = deck.cards.length === 0;
+
+      if (visibleCards.length === 0) {
+        cardsContainer.className = "empty-state";
+        cardsContainer.textContent = viewFilter === "archived"
+          ? "No archived cards yet. Mark cards as mastered when you know them!"
+          : "All cards in this deck are mastered and archived!";
         return;
       }
 
       cardsContainer.className = "cards-grid";
       cardsContainer.innerHTML = "";
 
-      cards.forEach((card, idx) => {
+      visibleCards.forEach((card, idx) => {
         const el = document.createElement("div");
         el.className = "flashcard";
+        const actionLabel = card.archived ? "↩ Restore" : "✓ Mastered";
         el.innerHTML = `
           <div class="flashcard-inner">
             <div class="face front">
               <span class="face-tag">Question ${idx + 1}</span>
               <div class="face-body">${escapeHtml(card.question)}</div>
-              <span class="face-hint">Click to reveal answer</span>
+              <div class="card-footer">
+                <span class="face-hint">Click to reveal</span>
+                <button type="button" class="archive-btn">${actionLabel}</button>
+              </div>
             </div>
             <div class="face back">
               <span class="face-tag">Answer ${idx + 1}</span>
               <div class="face-body">${escapeHtml(card.answer)}</div>
-              <span class="face-hint">Click to flip back</span>
+              <div class="card-footer">
+                <span class="face-hint">Click to flip back</span>
+                <button type="button" class="archive-btn">${actionLabel}</button>
+              </div>
             </div>
           </div>
         `;
         el.addEventListener("click", () => el.classList.toggle("flipped"));
+        el.querySelectorAll(".archive-btn").forEach((btn) => {
+          btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            card.archived = !card.archived;
+            saveDecks();
+            renderAll();
+          });
+        });
         cardsContainer.appendChild(el);
       });
     }
@@ -500,10 +647,17 @@
           throw new Error("Unexpected response format from model.");
         }
 
-        renderCards(parsed, topic);
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify({ topic, cards: parsed }));
-        } catch (_) {}
+        const newDeck = {
+          id: Date.now().toString(36),
+          topic,
+          cards: parsed.map((c) => ({ question: c.question, answer: c.answer, archived: false }))
+        };
+        decks.unshift(newDeck);
+        activeDeckId = newDeck.id;
+        viewFilter = "active";
+        allFlipped = false;
+        saveDecks();
+        renderAll();
         setStatus(`Generated ${parsed.length} flashcards! Click any card to flip.`, "success");
       } catch (err) {
         setStatus(err.message || "Failed to generate flashcards.", "error");
@@ -524,8 +678,20 @@
       });
     });
 
+    filterActiveBtn.addEventListener("click", () => {
+      viewFilter = "active";
+      renderAll();
+    });
+
+    filterArchivedBtn.addEventListener("click", () => {
+      viewFilter = "archived";
+      renderAll();
+    });
+
     exportBtn.addEventListener("click", () => {
-      const blob = new Blob([JSON.stringify(currentCards, null, 2)], { type: "application/json" });
+      const deck = getActiveDeck();
+      if (!deck) return;
+      const blob = new Blob([JSON.stringify(deck, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
