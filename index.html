@@ -465,6 +465,11 @@
     let viewFilter = "active"; // "active" | "archived"
     let allFlipped = false;
 
+    function setStatus(msg, type = "") {
+      statusText.textContent = msg;
+      statusText.className = type ? `${type}-text` : "";
+    }
+
     function saveDecks() {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify({ activeDeckId, decks }));
