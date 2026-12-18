@@ -378,6 +378,20 @@
 
     let currentCards = [];
     let allFlipped = false;
+    const STORAGE_KEY = "flashforge_last_deck";
+
+    function loadSavedDeck() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (!saved) return;
+        const { topic, cards } = JSON.parse(saved);
+        if (Array.isArray(cards) && cards.length > 0) {
+          if (topic) topicInput.value = topic;
+          renderCards(cards, topic || "");
+          setStatus(`Restored ${cards.length} flashcards from your last session.`);
+        }
+      } catch (_) {}
+    }
 
     function setStatus(msg, type = "") {
       statusText.textContent = msg;
@@ -487,6 +501,9 @@
         }
 
         renderCards(parsed, topic);
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({ topic, cards: parsed }));
+        } catch (_) {}
         setStatus(`Generated ${parsed.length} flashcards! Click any card to flip.`, "success");
       } catch (err) {
         setStatus(err.message || "Failed to generate flashcards.", "error");
@@ -516,6 +533,8 @@
       a.click();
       URL.revokeObjectURL(url);
     });
+
+    loadSavedDeck();
   </script>
 </body>
 </html>
